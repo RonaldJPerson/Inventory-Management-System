@@ -29,7 +29,7 @@ namespace IMSv4
             {
                 Name = "ItemTotal",
                 HeaderText = "Total",
-                DefaultCellStyle = new DataGridViewCellStyle { Format = "N2" }
+                DefaultCellStyle = new DataGridViewCellStyle { Format = "N4" }
             });
             btnDeleteItem.Click += DeleteItem;
 
@@ -75,7 +75,7 @@ namespace IMSv4
             try
             {
                 total.Text = "Displayed total: " + InventoryMath.Total(
-                    filtered.Select(i => InventoryMath.ItemTotal(i.Quantity, i.Unit_Price))).ToString("N2");
+                    filtered.Select(i => InventoryMath.ItemTotal(i.Quantity, i.Unit_Price))).ToString("N4");
             }
             catch (OverflowException)
             {
@@ -232,9 +232,29 @@ namespace IMSv4
                 if (dialog.ShowDialog() != DialogResult.OK) return;
                 try
                 {
-                    var items = crud.GetAll();
-                    using (var stream = new FileStream(dialog.FileName, FileMode.Create, FileAccess.Write))
-                        new DataContractJsonSerializer(typeof(List<Inventory>)).WriteObject(stream, items);
+                    var items = crud.GetAll().Select(InventoryFileItem.FromInventory).ToList();
+                    string temporary = Path.Combine(Path.GetDirectoryName(dialog.FileName), Path.GetRandomFileName());
+                    bool temporaryCreated = false;
+                    try
+                    {
+                        using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+                        {
+                            temporaryCreated = true;
+                            new DataContractJsonSerializer(typeof(List<InventoryFileItem>)).WriteObject(stream, items);
+                            if (stream.Length > 10 * 1024 * 1024)
+                                throw new InvalidDataException();
+                        }
+                        if (File.Exists(dialog.FileName))
+                            File.Replace(temporary, dialog.FileName, null);
+                        else
+                            File.Move(temporary, dialog.FileName);
+                        temporaryCreated = false;
+                    }
+                    finally
+                    {
+                        if (temporaryCreated && File.Exists(temporary))
+                            File.Delete(temporary);
+                    }
                 }
                 catch (Exception)
                 {
@@ -250,14 +270,17 @@ namespace IMSv4
                 if (dialog.ShowDialog() != DialogResult.OK) return;
                 try
                 {
-                    List<Inventory> items;
+                    List<InventoryFileItem> fileItems;
                     using (var stream = new FileStream(dialog.FileName, FileMode.Open, FileAccess.Read))
                     {
                         if (stream.Length > 10 * 1024 * 1024)
                             throw new InvalidDataException();
-                        items = (List<Inventory>)new DataContractJsonSerializer(typeof(List<Inventory>)).ReadObject(stream);
+                        fileItems = (List<InventoryFileItem>)new DataContractJsonSerializer(typeof(List<InventoryFileItem>)).ReadObject(stream);
                     }
-                    if (items == null || items.Any(i => !NormalizeAndValidate(i)) ||
+                    if (fileItems == null || fileItems.Any(i => i == null))
+                        throw new InvalidDataException();
+                    var items = fileItems.Select(i => i.ToInventory()).ToList();
+                    if (items.Any(i => !NormalizeAndValidate(i)) ||
                         items.Select(i => i.Stock_Number).Distinct(StringComparer.OrdinalIgnoreCase).Count() != items.Count)
                         throw new InvalidDataException();
                     if (MessageBox.Show("Replace all inventory with the items in this file?", "Inventory", MessageBoxButtons.YesNo) != DialogResult.Yes) return;

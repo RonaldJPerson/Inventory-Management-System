@@ -1,4 +1,7 @@
 using IMSv4;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
 
 static void Equal(decimal expected, decimal actual)
 {
@@ -23,3 +26,27 @@ catch (OverflowException)
 }
 
 Console.WriteLine("Inventory calculation checks passed.");
+
+var serializer = new DataContractJsonSerializer(typeof(List<InventoryFileItem>));
+using var stream = new MemoryStream();
+serializer.WriteObject(stream, new List<InventoryFileItem> {
+    InventoryFileItem.FromInventory(new Inventory { Stock_Number = "A1", Item_Name = "Part",
+        Quantity = 3, Unit_Price = 12.50m, Description = "", Department = "Parts" })
+});
+stream.Position = 0;
+var restored = ((List<InventoryFileItem>)serializer.ReadObject(stream)).Single().ToInventory();
+Equal(37.50m, InventoryMath.ItemTotal(restored.Quantity, restored.Unit_Price));
+if (restored.Stock_Number != "A1" || restored.Item_Name != "Part")
+    throw new Exception("Inventory file round-trip failed.");
+
+using var incomplete = new MemoryStream(Encoding.UTF8.GetBytes(
+    "[{\"Stock_Number\":\"A1\",\"Item_Name\":\"Part\",\"Department\":\"Parts\",\"Description\":\"\"}]"));
+try
+{
+    serializer.ReadObject(incomplete);
+    throw new Exception("Missing quantity and price should be rejected.");
+}
+catch (SerializationException)
+{
+}
+Console.WriteLine("Inventory file checks passed.");
