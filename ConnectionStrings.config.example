@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<connectionStrings>
+  <add name="IMSv3Entities" providerName="System.Data.EntityClient"
+       connectionString="metadata=res://*/IMSv4Model.csdl|res://*/IMSv4Model.ssdl|res://*/IMSv4Model.msl;provider=System.Data.SqlClient;provider connection string=&quot;data source=localhost;initial catalog=InventoryManagement;integrated security=True;encrypt=True;trustservercertificate=False;MultipleActiveResultSets=True;App=EntityFramework&quot;" />
+</connectionStrings>
