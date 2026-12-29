@@ -1,61 +1,88 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace IMSv4
 {
-   interface ICRUD
+    class CRUD
     {
-        void AddItem(Inventory item);
-        void DeleteItem(Inventory item);
-        ICollection<Inventory> GetAll();
-        Inventory FindStockNumber(int id);
-        void UpdateItem(int id, Inventory item);
-    }
-
-    class CRUD : ICRUD
-    { 
-    IMSv3Entities entities;
-        public CRUD()
+        public void AddItem(Inventory item)
         {
-            entities = new IMSv3Entities();
+            using (var entities = new IMSv3Entities())
+            {
+                entities.Inventories.Add(item);
+                entities.SaveChanges();
+            }
         }
 
-            public void AddItem(Inventory item)
+        public void DeleteItem(string stockNumber)
         {
-            entities.Inventories.Add(item);
-            entities.SaveChanges();
+            using (var entities = new IMSv3Entities())
+            {
+                var item = entities.Inventories.Find(stockNumber);
+                if (item == null)
+                    throw new InvalidOperationException("The selected item no longer exists.");
+                entities.Inventories.Remove(item);
+                entities.SaveChanges();
+            }
         }
 
-        public void DeleteItem(Inventory item)
+        public Inventory FindStockNumber(string stockNumber)
         {
-            entities.Inventories.Remove(item);
-            entities.SaveChanges();
+            using (var entities = new IMSv3Entities())
+                return entities.Inventories.Find(stockNumber);
         }
 
-        public Inventory FindStockNumber(int id)
+        public List<Inventory> GetAll()
         {
-            return entities.Inventories.Find(id);
+            using (var entities = new IMSv3Entities())
+                return entities.Inventories.ToList();
         }
 
-        public ICollection<Inventory> GetAll()
+        public void UpdateItem(Inventory item)
         {
-            return entities.Inventories.ToList();
+            using (var entities = new IMSv3Entities())
+            {
+                var existing = entities.Inventories.Find(item.Stock_Number);
+                if (existing == null)
+                    throw new InvalidOperationException("The selected item no longer exists.");
+                CopyValues(existing, item);
+                entities.SaveChanges();
+            }
         }
 
-        public void UpdateItem(int id, Inventory item)
+        public void ReplaceAll(List<Inventory> items)
         {
-            var itemtoupdate = entities.Inventories.Find(id);
-            itemtoupdate.Stock_Number = item.Stock_Number;
-            itemtoupdate.Item_Name = item.Item_Name;
-            itemtoupdate.Quantity = item.Quantity;
-            itemtoupdate.Description = item.Description;
-            itemtoupdate.Unit_Price = item.Unit_Price;
-            itemtoupdate.Department = item.Department;            
-            entities.SaveChanges();
+            using (var entities = new IMSv3Entities())
+            {
+                var existing = entities.Inventories.ToList();
+                var incoming = items.ToDictionary(i => i.Stock_Number, StringComparer.OrdinalIgnoreCase);
+                var old = existing.ToDictionary(i => i.Stock_Number.Trim(), StringComparer.OrdinalIgnoreCase);
+
+                foreach (var item in existing)
+                {
+                    Inventory replacement;
+                    if (!incoming.TryGetValue(item.Stock_Number.Trim(), out replacement))
+                        entities.Inventories.Remove(item);
+                    else
+                        CopyValues(item, replacement);
+                }
+
+                foreach (var item in items)
+                    if (!old.ContainsKey(item.Stock_Number))
+                        entities.Inventories.Add(item);
+
+                entities.SaveChanges();
+            }
+        }
+
+        private static void CopyValues(Inventory target, Inventory source)
+        {
+            target.Item_Name = source.Item_Name;
+            target.Quantity = source.Quantity;
+            target.Description = source.Description;
+            target.Unit_Price = source.Unit_Price;
+            target.Department = source.Department;
         }
     }
 }
-
