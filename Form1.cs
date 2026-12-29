@@ -1,18 +1,13 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System;
 using System.Windows.Forms;
 
 namespace IMSv4
 {
     public partial class Form1 : Form
     {
-        CRUD crud;
+        private readonly ICRUD crud = new CRUD();
+        private string editingStockNumber;
+
         public Form1()
         {
             InitializeComponent();
@@ -20,91 +15,131 @@ namespace IMSv4
 
         private void Form1_Load(object sender, EventArgs e)
         {
-            crud = new CRUD();
-            dataGridView1.DataSource = crud.GetAll();
-            btnSubmitNew.Enabled = false;
-            btnUpdateItem.Enabled = false;
+            ResetEditor();
+            RefreshRecords();
         }
 
         private void btnAddNewItem_Click(object sender, EventArgs e)
         {
-            txtName.Clear();
-            txtStockNumber.Clear();
-            txtQuantity.Clear();
-            txtDescription.Clear();
-            txtUnitPrice.Clear();
-            txtdept.Clear();
+            ResetEditor();
             btnSubmitNew.Enabled = true;
         }
 
         private void btnSubmitNew_Click(object sender, EventArgs e)
         {
-            if (txtStockNumber.Text != null)
+            if (!TryReadItem(out Inventory item)) return;
+            if (RunDatabaseAction(() => crud.AddItem(item)))
             {
-                var newItem = new Inventory();
-                newItem.Stock_Number = txtStockNumber.Text;
-                newItem.Item_Name = txtName.Text;
-                newItem.Quantity = int.Parse(txtQuantity.Text);
-                newItem.Description = txtDescription.Text;
-                newItem.Quantity = int.Parse(txtQuantity.Text);
-                newItem.Unit_Price = decimal.Parse(txtUnitPrice.Text);
-                newItem.Department = txtdept.Text;
-
+                MessageBox.Show("Item added.");
+                ResetEditor();
+                RefreshRecords();
             }
-        }
-
-        private void cmboDepartment_SelectedIndexChanged(object sender, EventArgs e)
-        {
-           
-        }
-
-        private void txtdept_TextChanged(object sender, EventArgs e)
-        {
-
         }
 
         private void btnSelectToUpdate_Click(object sender, EventArgs e)
         {
-            var id = dataGridView1.CurrentRow.Cells[1].Value;
-            var itemtoupdate = crud.FindStockNumber((int)id);
-            txtStockNumber.Text = itemtoupdate.Stock_Number.ToString();
-            txtName.Text = itemtoupdate.Item_Name.ToString();
-            txtDescription.Text = itemtoupdate.Description.ToString();
-            txtQuantity.Text = itemtoupdate.Quantity.ToString();
-            txtUnitPrice.Text = itemtoupdate.Unit_Price.ToString();
-            txtdept.Text = itemtoupdate.Department.ToString();
+            var selected = SelectedItem();
+            if (selected == null) return;
+            Inventory item = null;
+            if (!RunDatabaseAction(() => item = crud.FindStockNumber(selected.Stock_Number))) return;
+            if (item == null)
+            {
+                MessageBox.Show("This item no longer exists. Refresh the records.");
+                return;
+            }
+
+            editingStockNumber = item.Stock_Number;
+            txtStockNumber.Text = item.Stock_Number.TrimEnd();
+            txtName.Text = item.Item_Name.TrimEnd();
+            txtDescription.Text = (item.Description ?? "").TrimEnd();
+            txtQuantity.Text = item.Quantity.ToString();
+            txtUnitPrice.Text = item.Unit_Price.ToString();
+            txtdept.Text = item.Department.TrimEnd();
+            txtStockNumber.ReadOnly = true;
+            btnSubmitNew.Enabled = false;
             btnUpdateItem.Enabled = true;
         }
 
         private void btnUpdateItem_Click(object sender, EventArgs e)
         {
-            var id = int.Parse(txtStockNumber.Text);
-            var itemtoupdate = crud.FindStockNumber((int)id);
-            itemtoupdate.Unit_Price = decimal.Parse(txtUnitPrice.Text);
-            itemtoupdate.Quantity = int.Parse(txtQuantity.Text);
-            itemtoupdate.Description = txtDescription.Text;
-            itemtoupdate.Department = txtdept.Text;
-            crud.UpdateItem(id, itemtoupdate);
-            MessageBox.Show("Item Updated");
-            Clear();
-            btnUpdateItem.Enabled = false;
-            dataGridView1.DataSource = crud.GetAll();
+            if (editingStockNumber == null || !TryReadItem(out Inventory item)) return;
+            bool updated = false;
+            if (!RunDatabaseAction(() => updated = crud.UpdateItem(editingStockNumber, item))) return;
+            MessageBox.Show(updated ? "Item updated." : "This item no longer exists.");
+            ResetEditor();
+            RefreshRecords();
         }
 
-        private void Clear()
+        private void btnDeleteItem_Click(object sender, EventArgs e)
         {
+            var item = SelectedItem();
+            if (item == null) return;
+            if (MessageBox.Show("Delete the selected item?", "Confirm deletion", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) != DialogResult.Yes) return;
+            bool deleted = false;
+            if (!RunDatabaseAction(() => deleted = crud.DeleteItem(item.Stock_Number))) return;
+            MessageBox.Show(deleted ? "Item deleted." : "This item no longer exists.");
+            ResetEditor();
+            RefreshRecords();
+        }
+
+        private Inventory SelectedItem()
+        {
+            var item = dataGridView1.CurrentRow == null ? null : dataGridView1.CurrentRow.DataBoundItem as Inventory;
+            if (item == null) MessageBox.Show("Select an inventory item first.");
+            return item;
+        }
+
+        private bool TryReadItem(out Inventory item)
+        {
+            string error;
+            if (InventoryValidation.TryCreate(txtStockNumber.Text, txtName.Text, txtQuantity.Text,
+                txtDescription.Text, txtUnitPrice.Text, txtdept.Text, out item, out error)) return true;
+            MessageBox.Show(error, "Invalid input", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+
+        private bool RunDatabaseAction(Action action)
+        {
+            try
+            {
+                action();
+                return true;
+            }
+            catch (Exception)
+            {
+                MessageBox.Show("The database operation could not be completed. Check the connection and try again.",
+                    "Database error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
+            }
+        }
+
+        private void RefreshRecords()
+        {
+            RunDatabaseAction(() => dataGridView1.DataSource = crud.GetAll());
+        }
+
+        private void ResetEditor()
+        {
+            editingStockNumber = null;
+            txtStockNumber.ReadOnly = false;
             txtStockNumber.Clear();
             txtQuantity.Clear();
             txtDescription.Clear();
             txtUnitPrice.Clear();
             txtName.Clear();
             txtdept.Clear();
+            btnSubmitNew.Enabled = false;
+            btnUpdateItem.Enabled = false;
         }
 
         private void btnRefreshRecord_Click(object sender, EventArgs e)
         {
-            dataGridView1.DataSource = crud.GetAll();
+            RefreshRecords();
+        }
+
+        private void txtdept_TextChanged(object sender, EventArgs e)
+        {
         }
     }
 }
- 

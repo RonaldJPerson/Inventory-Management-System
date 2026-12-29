@@ -1,61 +1,71 @@
-﻿using System;
 using System.Collections.Generic;
+using System.Data.Entity;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace IMSv4
 {
-   interface ICRUD
+    interface ICRUD
     {
         void AddItem(Inventory item);
-        void DeleteItem(Inventory item);
+        bool DeleteItem(string stockNumber);
         ICollection<Inventory> GetAll();
-        Inventory FindStockNumber(int id);
-        void UpdateItem(int id, Inventory item);
+        Inventory FindStockNumber(string stockNumber);
+        bool UpdateItem(string stockNumber, Inventory item);
     }
 
     class CRUD : ICRUD
-    { 
-    IMSv3Entities entities;
-        public CRUD()
+    {
+        public void AddItem(Inventory item)
         {
-            entities = new IMSv3Entities();
+            using (var entities = new IMSv3Entities())
+            {
+                entities.Inventories.Add(item);
+                entities.SaveChanges();
+            }
         }
 
-            public void AddItem(Inventory item)
+        public bool DeleteItem(string stockNumber)
         {
-            entities.Inventories.Add(item);
-            entities.SaveChanges();
+            using (var entities = new IMSv3Entities())
+            {
+                var item = entities.Inventories.Find(stockNumber);
+                if (item == null) return false;
+                entities.Inventories.Remove(item);
+                entities.SaveChanges();
+                return true;
+            }
         }
 
-        public void DeleteItem(Inventory item)
+        public Inventory FindStockNumber(string stockNumber)
         {
-            entities.Inventories.Remove(item);
-            entities.SaveChanges();
-        }
-
-        public Inventory FindStockNumber(int id)
-        {
-            return entities.Inventories.Find(id);
+            using (var entities = new IMSv3Entities())
+            {
+                return entities.Inventories.AsNoTracking().SingleOrDefault(item => item.Stock_Number == stockNumber);
+            }
         }
 
         public ICollection<Inventory> GetAll()
         {
-            return entities.Inventories.ToList();
+            using (var entities = new IMSv3Entities())
+            {
+                return entities.Inventories.AsNoTracking().ToList();
+            }
         }
 
-        public void UpdateItem(int id, Inventory item)
+        public bool UpdateItem(string stockNumber, Inventory item)
         {
-            var itemtoupdate = entities.Inventories.Find(id);
-            itemtoupdate.Stock_Number = item.Stock_Number;
-            itemtoupdate.Item_Name = item.Item_Name;
-            itemtoupdate.Quantity = item.Quantity;
-            itemtoupdate.Description = item.Description;
-            itemtoupdate.Unit_Price = item.Unit_Price;
-            itemtoupdate.Department = item.Department;            
-            entities.SaveChanges();
+            using (var entities = new IMSv3Entities())
+            {
+                var existing = entities.Inventories.Find(stockNumber);
+                if (existing == null) return false;
+                existing.Item_Name = item.Item_Name;
+                existing.Quantity = item.Quantity;
+                existing.Description = item.Description;
+                existing.Unit_Price = item.Unit_Price;
+                existing.Department = item.Department;
+                entities.SaveChanges();
+                return true;
+            }
         }
     }
 }
-
