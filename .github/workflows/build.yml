@@ -1,0 +1,21 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: microsoft/setup-msbuild@v2.0.0
+      - name: Restore NuGet packages
+        run: nuget restore IMSv4.sln
+      - name: Build .NET Framework application
+        run: msbuild IMSv4.sln /p:Configuration=Release
+      - name: Run validation checks
+        run: dotnet run --project tests/Inventory.ValidationTests/Inventory.ValidationTests.csproj --configuration Release
