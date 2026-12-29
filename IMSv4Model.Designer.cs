@@ -1,4 +1,4 @@
-﻿// T4 code generation is enabled for model 'I:\1. Documents\Microsoft Software & Systems Academy_MSSA\1. Technical Development\Assignments\Final Project\IMSv4\IMSv4\IMSv4Model.edmx'. 
+﻿// T4 code generation is enabled for this model.
 // To enable legacy code generation, change the value of the 'Code Generation Strategy' designer
 // property to 'Legacy ObjectContext'. This property is available in the Properties Window when the model
 // is open in the designer.
